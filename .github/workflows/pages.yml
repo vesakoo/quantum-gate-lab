@@ -1,10 +1,13 @@
-# Builds the app and publishes it to GitHub Pages on every push to main.
-# The repo itself is unchanged: the build output goes straight to Pages, not to a branch.
-name: Deploy to GitHub Pages
+# Beta deploy (feature/webmcp only): publishes main at /<repo>/ and this branch at /<repo>/beta/
+# in one Pages artifact. The WebMCP origin-trial token (repo variable WEBMCP_OT_TOKEN) is added to
+# the beta's index.html only; the app source is unchanged.
+# Note: a push to main runs main's own workflow, which publishes main alone and drops /beta/ until
+# this workflow runs again (push here or run it from the Actions tab).
+name: Deploy to GitHub Pages (main + beta)
 
 on:
   push:
-    branches: [main]
+    branches: [feature/webmcp]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +15,6 @@ permissions:
   pages: write
   id-token: write
 
-# One deploy at a time; a newer push replaces a queued one.
 concurrency:
   group: pages
   cancel-in-progress: false
@@ -22,16 +24,40 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: beta
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      # Pages serves the site under /<repo>/, so the asset paths need that base.
-      - run: npm run build -- --base=/${{ github.event.repository.name }}/
+          cache-dependency-path: |
+            main/package-lock.json
+            beta/package-lock.json
+      - name: Build main
+        working-directory: main
+        run: npm ci && npm run build -- --base=/${{ github.event.repository.name }}/
+      - name: Build beta
+        working-directory: beta
+        run: npm ci && npm run build -- --base=/${{ github.event.repository.name }}/beta/
+      - name: Assemble site and add the origin-trial token to the beta
+        env:
+          OT_TOKEN: ${{ vars.WEBMCP_OT_TOKEN }}
+        run: |
+          mkdir site
+          cp -R main/dist/. site/
+          mkdir site/beta
+          cp -R beta/dist/. site/beta/
+          if [ -n "$OT_TOKEN" ]; then
+            sed -i "s|<head>|<head>\n    <meta http-equiv=\"origin-trial\" content=\"$OT_TOKEN\" />|" site/beta/index.html
+            grep -q 'http-equiv="origin-trial"' site/beta/index.html
+          fi
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build
