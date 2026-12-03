@@ -26,17 +26,18 @@ describe('set_circuit', () => {
     expect(state.c.steps.length).toBeGreaterThanOrEqual(12);
     expect(parseCircuit(JSON.stringify(state.c)).ok).toBe(true);
   });
-  it('passes parseCircuit errors through', () => {
+  it('passes parseCircuit errors through with 1-based steps', () => {
     const bad = { numQubits: 2, initial: [0, 0], steps: [{ ops: [{ gate: 'H', wires: [0] }, { gate: 'X', wires: [0] }] }] };
     const { ctx, set } = mk(emptyCircuit(2));
     const r: any = setCircuitTool.run(bad, ctx);
-    const e = parseCircuit(JSON.stringify({ ...bad, steps: [{ ops: bad.steps[0].ops.map((o, i) => ({ ...o, id: 'a' + i, params: [] })), controls: [] }] }));
-    expect(r.ok).toBe(false);
-    expect(e.ok).toBe(false);
-    expect(r.reason).toBe((e as any).error);
+    expect(r).toEqual({ ok: false, reason: 'Step 1: wire 0 used more than once' });
     expect(set).not.toHaveBeenCalled();
-    const q: any = setCircuitTool.run({ ...ok, numQubits: 11 }, ctx);
-    expect(q.reason).toBe('numQubits must be an integer from 1 to 10');
+    expect((setCircuitTool.run({ ...ok, numQubits: 11 }, ctx) as any).reason).toBe('numQubits must be an integer from 1 to 10');
+  });
+  it('defaults omitted params like place_gate', () => {
+    const { ctx, state } = mk(emptyCircuit(1));
+    expect((setCircuitTool.run({ numQubits: 1, initial: [0], steps: [{ ops: [{ gate: 'U', wires: [0] }, ] }] }, ctx) as any).ok).toBe(true);
+    expect(state.c.steps[0].ops[0].params).toEqual(['pi/2', '0', 'pi']);
   });
   it('refuses an unparsable angle', () => {
     const { ctx } = mk(emptyCircuit(2));
@@ -108,6 +109,16 @@ describe('place_control / remove', () => {
     expect((removeTool.run({ step: 2, wire: 1 }, b.ctx) as any).ok).toBe(false);
     expect((removeTool.run({ opId: id, step: 1, wire: 0 }, b.ctx) as any).ok).toBe(false);
     expect((removeTool.run({}, b.ctx) as any).ok).toBe(false);
+  });
+});
+
+describe('integer validation', () => {
+  it('gives specific reasons', () => {
+    const { ctx } = mk(emptyCircuit(2));
+    expect((placeGateTool.run({ gate: 'X', step: 1, wires: [0.5] }, ctx) as any).reason).toMatch(/integer/);
+    expect((placeControlTool.run({ step: 1, kind: 'on1' }, ctx) as any).reason).toMatch(/wire must be an integer/);
+    expect((removeTool.run({ step: 1 }, ctx) as any).reason).toMatch(/wire must be an integer/);
+    expect((removeTool.run({ wire: 0 }, ctx) as any).reason).toMatch(/step must be an integer/);
   });
 });
 

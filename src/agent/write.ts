@@ -1,6 +1,6 @@
 import type { Circuit, ControlKind } from '../model/circuit';
 import {
-  newId, placeControl, placeGateOn, removeControl, removeOp, setParams, toggleInitial,
+  defaultParams, newId, placeControl, placeGateOn, removeControl, removeOp, setParams, toggleInitial,
 } from '../model/edit';
 import { MAX_PARAM_LENGTH, parseCircuit } from '../model/serialize';
 import { parseAngle } from '../sim/angle';
@@ -71,7 +71,7 @@ export const setCircuitTool: AgentTool = {
     'Replaces the whole circuit. Read describe_simulator first; afterwards verify with check_unitary or check_state ' +
     'before telling the learner it is correct. If the learner changed the circuit last and it is not empty, this is ' +
     'refused until you ask the learner and retry with confirm: true. ' + STEP_NOTE +
-    ' Step order is the array order (first entry = step 1). Op ids are generated.',
+    ' Step order is the array order (first entry = step 1). Op ids are generated. Omitted params default to pi/2 per angle (U: pi/2, 0, pi).',
   inputSchema: {
     type: 'object',
     properties: {
@@ -89,7 +89,7 @@ export const setCircuitTool: AgentTool = {
                 properties: {
                   gate: { type: 'string' },
                   wires: { type: 'array', items: { type: 'integer' } },
-                  params: { type: 'array', items: { type: 'string' } },
+                  params: { type: 'array', items: { type: 'string' }, description: 'Defaults to pi/2 per angle (U: pi/2, 0, pi).' },
                 },
                 required: ['gate', 'wires'],
               },
@@ -116,13 +116,16 @@ export const setCircuitTool: AgentTool = {
       ? inp.steps.map((s) => {
           if (!isObj(s)) return s;
           const ops = Array.isArray(s.ops)
-            ? s.ops.map((o) => (isObj(o) ? { ...o, id: newId(), params: o.params ?? [] } : o))
+            ? s.ops.map((o) => (isObj(o) ? { ...o, id: newId(), params: o.params ?? (isGate(o.gate) ? defaultParams(o.gate) : []) } : o))
             : s.ops === undefined ? [] : s.ops;
           return { ops, controls: s.controls ?? [] };
         })
       : inp.steps;
     const parsed = parseCircuit(JSON.stringify({ numQubits: inp.numQubits, initial: inp.initial, steps }));
-    if (!parsed.ok) return fail(parsed.error);
+    if (!parsed.ok) {
+      // parseCircuit counts steps from 0; the tool API is 1-based like the UI
+      return fail(parsed.error.replace(/^Step (\d+)/, (_, n) => `Step ${Number(n) + 1}`));
+    }
     const next = parsed.circuit;
     for (let s = 0; s < next.steps.length; s++) {
       for (const o of next.steps[s].ops) {
@@ -166,6 +169,8 @@ export const placeGateTool: AgentTool = {
     if (typeof step !== 'number') return step;
     if (!Array.isArray(inp.wires) || inp.wires.length === 0) return fail('wires must be a non-empty array of qubit indices');
     const wires = inp.wires as number[];
+    const nonInt = wires.find((w) => !Number.isInteger(w));
+    if (nonInt !== undefined) return fail(`wires must be integers (qubit indices), got ${JSON.stringify(nonInt)}`);
     let params: string[] | undefined;
     if (inp.params !== undefined) {
       const p = readParams(gate, inp.params);
@@ -199,7 +204,8 @@ export const placeControlTool: AgentTool = {
     const step = readStep(inp, 'step', c, { allowZero: false });
     if (typeof step !== 'number') return step;
     if (inp.kind !== 'on1' && inp.kind !== 'on0') return fail('kind must be "on1" or "on0"');
-    const wire = inp.wire as number;
+    const wire = inp.wire;
+    if (typeof wire !== 'number' || !Number.isInteger(wire)) return fail('wire must be an integer (qubit index)');
     const next = placeControl(c, inp.kind as ControlKind, step - 1, wire);
     if (next === c) return fail(whyRejected(c, step - 1, [wire]) || 'the control cannot be placed there');
     return done(ctx, next);
@@ -230,8 +236,10 @@ export const removeTool: AgentTool = {
     }
     const step = readStep(inp, 'step', c, { allowZero: false });
     if (typeof step !== 'number') return step;
-    const next = removeControl(c, step - 1, inp.wire as number);
-    if (next === c) return fail(`no control on q[${String(inp.wire)}] at step ${step}`);
+    const wire = inp.wire;
+    if (typeof wire !== 'number' || !Number.isInteger(wire)) return fail('wire must be an integer (qubit index)');
+    const next = removeControl(c, step - 1, wire);
+    if (next === c) return fail(`no control on q[${wire}] at step ${step}`);
     return done(ctx, next);
   },
 };

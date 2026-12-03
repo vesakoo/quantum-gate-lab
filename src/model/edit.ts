@@ -16,7 +16,7 @@ export function newId(): string {
 
 const isNonUnitary = (g: GateId) => GATE_INFO[g].kind !== 'unitary';
 
-function defaultParams(gate: GateId): string[] {
+export function defaultParams(gate: GateId): string[] {
   if (gate === 'U') return ['pi/2', '0', 'pi'];
   return GATE_INFO[gate].params.map(() => 'pi/2');
 }
