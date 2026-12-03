@@ -44,6 +44,23 @@ npm run typecheck
 - State is never shown by fading: recomputed results show an "Updating…" badge, orphan controls a dashed ring, invalid gates a "!" badge as well as red. Windows High Contrast (forced colours) keeps gates, wires, controls, selection and focus visible.
 - `npm test` checks every colour pair of both themes from `src/ui/styles.css` (all colours are tokens there). `npm run a11y` builds the app, opens it in Chrome in both themes, runs axe (WCAG 2.2 A/AA/AAA rules), measures rendered pixels where axe cannot (SVG, canvas, overlapping text, focus rings), walks every keyboard focus stop and checks forced colours; screenshots and the full report go to `a11y-report/`.
 
+## AI agent (experimental, WebMCP)
+
+The app registers 12 tools with the browser's WebMCP API (`document.modelContext`), so a browser agent can read, inspect, check and edit the circuit while the learner watches. Without WebMCP nothing is registered. WebMCP is experimental (origin trial): enable it in `chrome://flags` by searching "WebMCP", in a Chrome version that has it ([docs](https://developer.chrome.com/docs/ai/webmcp/imperative-api)). It currently works with Chrome's own agent.
+
+- **Read:** `describe_simulator`, `get_circuit`.
+- **Inspect:** `get_state` (ket, at most 64 terms), `get_unitary` (up to 4 qubits).
+- **Check:** `check_unitary`, `check_state` (up to a global phase, default tolerance 1e-6, at most 1e-3).
+- **Write:** `set_circuit`, `place_gate`, `place_control`, `remove`, `set_params`, `set_initial`.
+
+Steps in the tool API are 1-based like the UI labels, qubits are 0-based, q[0] is the most significant bit. Example prompts:
+
+- "Draw a circuit that implements U"
+- "Build a circuit equal to this matrix"
+- "Build a circuit that measures the imaginary part of the expectation value ⟨ψ|U|ψ⟩"
+
+Guard: if the learner changed the circuit last and it is not empty, `set_circuit` is refused until the agent asks the learner and retries with `confirm: true`. The explanations come from the agent; the tools only edit and verify.
+
 ## Conventions
 
 - q[0] is the leftmost (most significant) bit: `0100` means q1 = 1.
