@@ -46,7 +46,14 @@ npm run typecheck
 
 ## AI agent (experimental, WebMCP)
 
-The app registers 12 tools with the browser's WebMCP API (`document.modelContext`), so a browser agent can read, inspect, check and edit the circuit while the learner watches. Without WebMCP nothing is registered. WebMCP is experimental (origin trial): enable it in `chrome://flags` by searching "WebMCP", in a Chrome version that has it ([docs](https://developer.chrome.com/docs/ai/webmcp/imperative-api)). It currently works with Chrome's own agent.
+The app registers 12 tools with the browser's WebMCP API (`document.modelContext`), so a browser agent can read, inspect, check and edit the circuit while the learner watches. Without WebMCP nothing is registered. WebMCP is experimental (origin trial from Chrome 149, [docs](https://developer.chrome.com/docs/ai/webmcp)); Gemini in Chrome does not use these tools yet. To try it:
+
+1. Enable `chrome://flags/#enable-webmcp-testing` and relaunch Chrome.
+2. Open the app, then DevTools → **Application** → **WebMCP**: the 12 tools are listed under Available tools, and each can be run by hand (no AI needed). Invoked tools logs every call with its input and output.
+3. Use an agent:
+   - the [Model Context Tool Inspector](https://chromewebstore.google.com/detail/model-context-tool-inspec/gbpdfapgefenggkahomfgkhfehlcenpd) extension (Gemini API key), or
+   - the [Example Agentic Chrome Extension](https://github.com/GoogleChromeLabs/webmcp-extension/) (a local server with an API key, or Chrome's Prompt API with `chrome://flags/#prompt-api-tool-use`, no key), or
+   - any MCP client (e.g. Claude Code) with the [Chrome DevTools MCP server](https://github.com/ChromeDevTools/chrome-devtools-mcp) started with `--categoryExperimentalWebmcp`, which adds `list_webmcp_tools` and `execute_webmcp_tool`.
 
 - **Read:** `describe_simulator`, `get_circuit`.
 - **Inspect:** `get_state` (ket, at most 64 terms), `get_unitary` (up to 4 qubits).
