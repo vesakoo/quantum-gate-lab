@@ -46,7 +46,7 @@ npm run typecheck
 
 ## AI agent (experimental, WebMCP)
 
-The app registers 12 tools with the browser's WebMCP API (`document.modelContext`), so a browser agent can read, inspect, check and edit the circuit while the learner watches. Without WebMCP nothing is registered. WebMCP is experimental (origin trial from Chrome 149, [docs](https://developer.chrome.com/docs/ai/webmcp)); Gemini in Chrome does not use these tools yet. To try it:
+The app registers 12 tools with the browser's WebMCP API (`document.modelContext`), so a browser agent can read, inspect, check and edit the circuit while the learner watches. Without WebMCP nothing is registered. WebMCP is experimental (origin trial from Chrome 149, [docs](https://developer.chrome.com/docs/ai/webmcp)); Gemini in Chrome does not use these tools yet. Step-by-step setup for Google's Chrome extensions, Claude Desktop and Claude Code: [docs/webmcp-agents.md](docs/webmcp-agents.md). In short:
 
 1. Enable `chrome://flags/#enable-webmcp-testing` and relaunch Chrome.
 2. Open the app, then DevTools → **Application** → **WebMCP**: the 12 tools are listed under Available tools, and each can be run by hand (no AI needed). Invoked tools logs every call with its input and output.
