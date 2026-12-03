@@ -109,6 +109,18 @@ Read (all `readOnlyHint: true`):
 | `check_unitary` | `target`: 2ⁿ×2ⁿ matrix of `[re, im]`, optional `tolerance` | `equal` (up to global phase), the global phase found, max element deviation, and the step range compared; refuses if sizes differ or > 4 qubits |
 | `check_state` | `target`: 2ⁿ vector of `[re, im]`, optional `tolerance` | `equal` up to global phase, fidelity \|⟨target\|ψ⟩\|², global phase, and the step range compared |
 
+**Explaining a circuit (user's decision).** The agent writes explanations itself; the page supplies
+exact, checkable facts in the learner's own notation. There is no "explain" tool.
+
+- `get_state` and `get_unitary` take an optional `step` (0 = the input, k = after UI step k; default
+  = the whole circuit). Implemented by simulating the circuit truncated to its first k steps, so the
+  agent can walk through the circuit and every claim matches the Bloch spheres the learner sees at that
+  step. `get_unitary` with `step` gives the product of the factors up to step k.
+- `get_circuit` also returns `operators`: the Dirac operator product as the "Circuit as operators"
+  panel shows it (`formatOperators(circuitOperators(c))`).
+- `describe_simulator` includes the gate-card texts from `GATE_DOCS` (name, description, basis
+  action) for every gate and control kind, so the agent's terms match the app's.
+
 **Circuits with measure/reset (builder-check answer, Claude's call).** Both check tools and
 `get_unitary` compare the **unitary part**: everything before the first step with a measure or reset
 (`circuitMatrices().stoppedAt`); the result always says which steps were compared. If any unitary op
