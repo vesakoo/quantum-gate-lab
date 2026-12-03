@@ -13,7 +13,6 @@ function mk(c: Circuit, writer: Writer = 'agent') {
   const ctx: AgentContext = { get: () => state.c, set, lastWriter: () => state.writer };
   return { ctx, set, state };
 }
-const bell = { numQubits: 2, initial: [0, 0], steps: [{ ops: [{ gate: 'H', wires: [0] }] }, { ops: [{ gate: 'CNOTISH' }] }] };
 const ok = { numQubits: 2, initial: [0, 0], steps: [{ ops: [{ gate: 'H', wires: [0] }] }, { ops: [{ gate: 'X', wires: [1] }], controls: [{ wire: 0, kind: 'on1' }] }] };
 
 describe('set_circuit', () => {
@@ -38,7 +37,6 @@ describe('set_circuit', () => {
     expect(set).not.toHaveBeenCalled();
     const q: any = setCircuitTool.run({ ...ok, numQubits: 11 }, ctx);
     expect(q.reason).toBe('numQubits must be an integer from 1 to 10');
-    expect(bell.steps).toBeDefined();
   });
   it('refuses an unparsable angle', () => {
     const { ctx } = mk(emptyCircuit(2));
