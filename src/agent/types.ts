@@ -4,8 +4,12 @@ export type Writer = 'agent' | 'learner';
 
 export interface AgentContext {
   get(): Circuit;
-  /** Replaces the circuit and marks the writer as `agent`. */
-  set(c: Circuit): void;
+  /**
+   * Replaces the circuit. With `claim` the agent becomes the last writer (after `set_circuit`, or any
+   * write on an empty circuit); without it the owner is unchanged, so small edits on the learner's
+   * circuit keep the replace guard armed.
+   */
+  set(c: Circuit, opts?: { claim?: boolean }): void;
   lastWriter(): Writer;
 }
 

@@ -6,7 +6,8 @@ import type { Circuit } from '../model/circuit';
 /**
  * Exposes the circuit to the WebMCP agent tools. `circuitRef` is updated synchronously by agent
  * writes so consecutive tool calls see each other before React re-renders; any committed circuit
- * the agent did not produce is a learner edit and re-arms the replace-confirmation guard.
+ * the agent did not produce is a learner edit and re-arms the replace-confirmation guard. Agent
+ * writes make the agent the owner only when they claim the circuit (see AgentContext.set).
  */
 export function useAgentTools(circuit: Circuit, replace: (c: Circuit) => void): void {
   const circuitRef = useRef(circuit);
@@ -19,10 +20,12 @@ export function useAgentTools(circuit: Circuit, replace: (c: Circuit) => void): 
   if (ctx.current === null) {
     ctx.current = {
       get: () => circuitRef.current,
-      set: (c) => {
+      set: (c, opts) => {
         circuitRef.current = c;
+        // every agent-produced circuit is skipped by the learner-detection effect, so a late effect
+        // for an earlier agent write cannot roll circuitRef back; only a claim changes the owner
         agentCircuits.current.add(c);
-        writerRef.current = 'agent';
+        if (opts?.claim) writerRef.current = 'agent';
         replaceRef.current(c);
       },
       lastWriter: () => writerRef.current,

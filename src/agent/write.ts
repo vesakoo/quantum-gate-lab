@@ -2,7 +2,7 @@ import type { Circuit, ControlKind } from '../model/circuit';
 import {
   defaultParams, newId, placeControl, placeGateOn, removeControl, removeOp, setParams, toggleInitial,
 } from '../model/edit';
-import { MAX_PARAM_LENGTH, parseCircuit } from '../model/serialize';
+import { MAX_PARAM_LENGTH, MAX_STEPS, parseCircuit } from '../model/serialize';
 import { parseAngle } from '../sim/angle';
 import { GATE_INFO, type GateId } from '../sim/gates';
 import { summarize } from './read';
@@ -56,12 +56,24 @@ function readParams(gate: GateId, v: unknown): string[] | ToolResult {
   return v as string[];
 }
 
-const done = (ctx: AgentContext, next: Circuit, extra: Record<string, unknown> = {}): ToolResult => {
-  ctx.set(next);
+const isEmpty = (c: Circuit) => c.steps.every((s) => s.ops.length === 0 && s.controls.length === 0);
+
+/**
+ * Commits a successful write. A write that changes nothing is not committed (committing the same
+ * object would mark the learner's circuit as agent-written without a re-render). The agent claims
+ * the circuit only with `set_circuit` (`claim`) or when the circuit was empty.
+ */
+const done = (
+  ctx: AgentContext, next: Circuit, extra: Record<string, unknown> = {}, claim = false,
+): ToolResult => {
+  const cur = ctx.get();
+  if (next !== cur) ctx.set(next, { claim: claim || isEmpty(cur) });
   return { ok: true, ...extra, circuit: summarize(next) };
 };
 
-const isEmpty = (c: Circuit) => c.steps.every((s) => s.ops.length === 0 && s.controls.length === 0);
+/** Refuses a 1-based step beyond MAX_STEPS (the circuit could no longer be saved or loaded). */
+const beyondLimit = (step: number): ToolResult | null =>
+  step > MAX_STEPS ? fail(`step ${step} is beyond the limit of ${MAX_STEPS} steps`) : null;
 
 const STEP_NOTE = 'Steps are 1-based, as in the UI. Qubits are 0-based; q[0] is the most significant bit.';
 
@@ -141,7 +153,7 @@ export const setCircuitTool: AgentTool = {
           'Ask the learner first, then retry with confirm: true.',
       );
     }
-    return done(ctx, next);
+    return done(ctx, next, {}, true);
   },
 };
 
@@ -167,6 +179,8 @@ export const placeGateTool: AgentTool = {
     const gate = inp.gate;
     const step = readStep(inp, 'step', c, { allowZero: false });
     if (typeof step !== 'number') return step;
+    const over = beyondLimit(step);
+    if (over) return over;
     if (!Array.isArray(inp.wires) || inp.wires.length === 0) return fail('wires must be a non-empty array of qubit indices');
     const wires = inp.wires as number[];
     const nonInt = wires.find((w) => !Number.isInteger(w));
@@ -203,6 +217,8 @@ export const placeControlTool: AgentTool = {
     const c = ctx.get();
     const step = readStep(inp, 'step', c, { allowZero: false });
     if (typeof step !== 'number') return step;
+    const over = beyondLimit(step);
+    if (over) return over;
     if (inp.kind !== 'on1' && inp.kind !== 'on0') return fail('kind must be "on1" or "on0"');
     const wire = inp.wire;
     if (typeof wire !== 'number' || !Number.isInteger(wire)) return fail('wire must be an integer (qubit index)');

@@ -157,14 +157,19 @@ op id).
 Qubit count changes go through `set_circuit` (no separate add/remove-qubit tools).
 
 **Protecting the learner's circuit (user's decision: the site enforces it).** `useAgentTools` tracks
-who changed the circuit last: `agent` after any successful write tool, `learner` after any other change
-(UI edit, Load, Clear, a pasted link). It starts as `learner`. If the last writer is `learner` and the
-circuit has any op or control, `set_circuit` refuses unless `confirm: true`, with a reason telling the
-agent to ask the learner first. An empty circuit or one the agent wrote last needs no confirm. The small
-edit tools are not guarded (they keep the rest of the circuit). Detection: the hook compares each new
-`circuit` from `useCircuit` with the last circuit the agent set (by reference); anything else is a
-learner change. Tests cover: refuse without confirm after a UI edit, accept with confirm, accept on an
-empty circuit, accept after the agent's own `set_circuit`.
+who owns the circuit (the last writer). It starts as `learner`, and any change the agent did not make
+(UI edit, Load, Clear, a pasted link) makes it `learner` again. The agent becomes the owner only after a
+successful `set_circuit`, or after any successful write on an empty circuit; the small edit tools
+(`place_gate`, `place_control`, `remove`, `set_params`, `set_initial`) on a non-empty circuit the learner
+owns keep the learner as owner. A write that changes nothing is not committed and changes no ownership.
+If the owner is `learner` and the circuit has any op or control, `set_circuit` refuses unless
+`confirm: true`, with a reason telling the agent to ask the learner first. An empty circuit or one the
+agent owns needs no confirm. The small edit tools are not guarded (they keep the rest of the circuit).
+Detection: every circuit an agent write produces is remembered (by reference); any other committed
+`circuit` from `useCircuit` is a learner change. Tests cover: refuse without confirm after a UI edit,
+accept with confirm, accept on an empty circuit, accept after the agent's own `set_circuit` (also after a
+small edit following it), refuse after a small edit or a no-op write on the learner's circuit, accept
+after a small edit that started from an empty circuit.
 
 Tool descriptions say: read `describe_simulator` first; after building, verify with `check_unitary` or
 `check_state` before claiming the circuit is correct; refer to steps by the numbers the tools use.

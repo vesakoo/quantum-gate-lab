@@ -71,6 +71,36 @@ describe('agent tools in App', () => {
     expect(r.ok).toBe(false);
   });
 
+  /** Agent places a gate on the empty circuit, then the learner toggles an input bit: learner-owned, non-empty. */
+  const learnerOwned = async () => {
+    render(<App />);
+    expect((await act(() => call('place_gate', { gate: 'H', step: 1, wires: [0] }))).ok).toBe(true);
+    fireEvent.click(screen.getByLabelText('Initial state of q[0]'));
+  };
+  const replaceAll = () => act(() => call('set_circuit', { numQubits: 2, initial: [0, 0], steps: [] }));
+
+  it('a no-op write does not disarm the guard', async () => {
+    await learnerOwned();
+    const cur = await call('get_circuit', {});
+    expect((await act(() => call('set_initial', { initial: cur.initial }))).ok).toBe(true);
+    const r = await replaceAll();
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('confirm: true');
+  });
+
+  it('a small edit on the learner circuit keeps the learner as owner', async () => {
+    await learnerOwned();
+    expect((await act(() => call('place_gate', { gate: 'X', step: 2, wires: [1] }))).ok).toBe(true);
+    expect((await replaceAll()).ok).toBe(false);
+    expect((await act(() => call('set_circuit', { numQubits: 2, initial: [0, 0], steps: [], confirm: true }))).ok).toBe(true);
+  });
+
+  it('a write on an empty circuit claims it for the agent', async () => {
+    render(<App />);
+    expect((await act(() => call('place_gate', { gate: 'H', step: 1, wires: [0] }))).ok).toBe(true);
+    expect((await replaceAll()).ok).toBe(true);
+  });
+
   it('StrictMode leaves exactly 12 live registrations', () => {
     render(
       <StrictMode>

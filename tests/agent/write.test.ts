@@ -9,7 +9,10 @@ import { parseCircuit } from '../../src/model/serialize';
 
 function mk(c: Circuit, writer: Writer = 'agent') {
   const state = { c, writer };
-  const set = vi.fn((n: Circuit) => { state.c = n; state.writer = 'agent'; });
+  const set = vi.fn((n: Circuit, opts?: { claim?: boolean }) => {
+    state.c = n;
+    if (opts?.claim) state.writer = 'agent';
+  });
   const ctx: AgentContext = { get: () => state.c, set, lastWriter: () => state.writer };
   return { ctx, set, state };
 }
@@ -62,6 +65,33 @@ describe('set_circuit', () => {
   });
 });
 
+describe('ownership', () => {
+  const learnerC = () => placeGate(emptyCircuit(2), 'H', 0, 0);
+  it('a no-op write does not call set and keeps the guard armed', () => {
+    const a = mk(learnerC(), 'learner');
+    const r: any = setInitialTool.run({ initial: [0, 0] }, a.ctx);
+    expect(r.ok).toBe(true);
+    expect(r.circuit.steps).toHaveLength(1);
+    expect(a.set).not.toHaveBeenCalled();
+    expect((setCircuitTool.run(ok, a.ctx) as any).ok).toBe(false);
+  });
+  it('small edits on a learner circuit do not claim it', () => {
+    const a = mk(learnerC(), 'learner');
+    expect((placeGateTool.run({ gate: 'X', step: 2, wires: [1] }, a.ctx) as any).ok).toBe(true);
+    expect(a.set).toHaveBeenLastCalledWith(expect.anything(), { claim: false });
+    expect((setCircuitTool.run(ok, a.ctx) as any).ok).toBe(false);
+  });
+  it('writes on an empty circuit and set_circuit claim it', () => {
+    const a = mk(emptyCircuit(2), 'learner');
+    expect((placeGateTool.run({ gate: 'X', step: 1, wires: [1] }, a.ctx) as any).ok).toBe(true);
+    expect(a.set).toHaveBeenLastCalledWith(expect.anything(), { claim: true });
+    expect((setCircuitTool.run(ok, a.ctx) as any).ok).toBe(true);
+    expect(a.set).toHaveBeenLastCalledWith(expect.anything(), { claim: true });
+    expect((placeGateTool.run({ gate: 'Z', step: 3, wires: [1] }, a.ctx) as any).ok).toBe(true);
+    expect((setCircuitTool.run(ok, a.ctx) as any).ok).toBe(true);
+  });
+});
+
 describe('place_gate', () => {
   it('uses 1-based steps, explicit wires, defaults and returns opId', () => {
     const { ctx, state } = mk(emptyCircuit(3));
@@ -84,6 +114,17 @@ describe('place_gate', () => {
     expect((placeGateTool.run({ gate: 'RX', step: 2, wires: [0], params: ['pi/'] }, ctx) as any).reason).toMatch(/param/);
     expect((placeGateTool.run({ gate: 'RX', step: 2, wires: [0], params: [] }, ctx) as any).ok).toBe(false);
     expect((placeGateTool.run({ gate: 'NOPE', step: 2, wires: [0] }, ctx) as any).ok).toBe(false);
+  });
+  it('refuses a step beyond the step limit', () => {
+    const c = emptyCircuit(1, 501);
+    const { ctx, set } = mk(c);
+    const r: any = placeGateTool.run({ gate: 'X', step: 501, wires: [0] }, ctx);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/500/);
+    const k: any = placeControlTool.run({ step: 501, wire: 0, kind: 'on1' }, ctx);
+    expect(k.ok).toBe(false);
+    expect(k.reason).toMatch(/500/);
+    expect(set).not.toHaveBeenCalled();
   });
 });
 
