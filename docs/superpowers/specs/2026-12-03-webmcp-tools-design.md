@@ -128,6 +128,8 @@ comes *after* that first measure/reset (a mid-circuit measurement), they refuse 
 so nothing is silently ignored. Trailing measures (the usual textbook ending, incl. the Hadamard test's
 ancilla measure) are therefore fine: `check_state` compares the pure state just before them, and the
 measured outcome itself is read with `get_state` (probabilities / per-qubit P(1)).
+A reset anywhere from the cut on is refused by both check tools (naming its step), because a reset
+changes the state and the result could not be compared; only measures may trail.
 
 **Number format and tolerance (Claude's call).** Each entry is `[re, im]` where each part is a
 number or a string in the app's angle syntax (`parseAngle`: numbers, `pi`, + − * /, parentheses; no

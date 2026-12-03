@@ -3,14 +3,11 @@ import { circuitMatrices, MAX_MATRIX_QUBITS } from '../model/matrices';
 import { parseAngle } from '../sim/angle';
 import { GATE_INFO } from '../sim/gates';
 import { simulate } from '../sim/simulate';
-import { prefix } from './inspect';
+import { prefix, round } from './inspect';
 import { fail, stepCount, type AgentTool, type ToolResult } from './types';
 
 const DEFAULT_TOLERANCE = 1e-6;
 const MAX_TOLERANCE = 1e-3;
-
-/** Rounds to 12 significant digits and turns -0 into 0. */
-const round = (x: number): number => Number(x.toPrecision(12)) + 0;
 
 type UnitaryPart = { circuit: Circuit; compared: { from: 1; to: number } };
 
@@ -34,6 +31,14 @@ export function unitaryPart(c: Circuit): UnitaryPart | ToolResult {
           `the first ${kind} is at step ${m + 1} and step ${s + 1} has a gate ` +
             `${s === m ? 'in the same step' : 'after it'} (mid-circuit measurement/reset): there is no single ` +
             'unitary or pure state to compare; move measures/resets to the end of the circuit',
+        );
+      }
+    }
+    for (let s = m; s < c.steps.length; s++) {
+      if (c.steps[s].ops.some((o) => o.gate === 'RESET')) {
+        return fail(
+          `reset at step ${s + 1}: a reset changes the state, so the result cannot be compared with a unitary ` +
+            'or pure state; only measures may come after the compared steps',
         );
       }
     }
@@ -74,7 +79,7 @@ export function parseTarget(v: unknown, dim: number, shape: 'vector' | 'matrix')
   };
   if (!Array.isArray(v) || v.length !== dim) {
     const what = shape === 'vector' ? `${dim} entries` : `${dim} rows`;
-    return fail(`target must be an array of ${what} (the circuit has dimension ${dim}), got ${Array.isArray(v) ? v.length : typeof v}`);
+    return fail(`target must be an array of ${what} (the circuit has dimension ${dim}), got ${Array.isArray(v) ? v.length : v === null ? 'null' : typeof v}`);
   }
   if (shape === 'vector') {
     for (let i = 0; i < dim; i++) {
@@ -86,7 +91,7 @@ export function parseTarget(v: unknown, dim: number, shape: 'vector' | 'matrix')
   for (let r = 0; r < dim; r++) {
     const row = v[r];
     if (!Array.isArray(row) || row.length !== dim) {
-      return fail(`target row ${r} must have ${dim} entries, got ${Array.isArray(row) ? row.length : typeof row}`);
+      return fail(`target row ${r} must have ${dim} entries, got ${Array.isArray(row) ? row.length : row === null ? 'null' : typeof row}`);
     }
     for (let col = 0; col < dim; col++) {
       const e = entry(row[col], 2 * (r * dim + col), `row ${r}, column ${col}`);
@@ -141,7 +146,8 @@ const PAIR_SCHEMA = {
 };
 const MEASURE_NOTE =
   'Compares the unitary part: the steps before the first measure/reset (reported as compared, 1-based); ' +
-  'a gate in or after the first measure/reset step is refused. ';
+  'a gate in or after the first measure/reset step is refused, and so is any reset (it changes the state); ' +
+  'trailing measures are fine. ';
 
 export const checkUnitary: AgentTool = {
   name: 'check_unitary',

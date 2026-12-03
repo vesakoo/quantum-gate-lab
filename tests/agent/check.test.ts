@@ -77,7 +77,27 @@ describe('check_unitary', () => {
   it('refuses a size mismatch', () => {
     const r = checkUnitary.run({ target: Z }, ctxOf(emptyCircuit(2, 3))) as any;
     expect(r.ok).toBe(false);
-    expect(r.reason).toMatch(/4/);
+    expect(r.reason).toMatch(/4 rows \(the circuit has dimension 4\), got 2/);
+  });
+  it('is not fooled by a transposed matrix (S·H)', () => {
+    const c = emptyCircuit(1, 3);
+    c.steps[0].ops.push(op('H', [0]));
+    c.steps[1].ops.push(op('S', [0]));
+    const s = Math.SQRT1_2;
+    const SH = [[[s, 0], [s, 0]], [[0, s], [0, -s]]];
+    const transposed = [[[s, 0], [0, s]], [[s, 0], [0, -s]]];
+    expect((checkUnitary.run({ target: SH }, ctxOf(c)) as any).equal).toBe(true);
+    expect((checkUnitary.run({ target: transposed }, ctxOf(c)) as any).equal).toBe(false);
+  });
+  it('is not fooled by qubit-reversed CX', () => {
+    const c = emptyCircuit(2, 3);
+    c.steps[0].ops.push(op('X', [1]));
+    c.steps[0].controls.push({ wire: 0, kind: 'on1' });
+    const perm = (p: number[]) => [0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((col) => (p[col] === r ? [1, 0] : [0, 0])));
+    const cx01 = perm([0, 1, 3, 2]); // control q0 (MSB): |10⟩ ↔ |11⟩
+    const cx10 = perm([0, 3, 2, 1]); // control q1: |01⟩ ↔ |11⟩
+    expect((checkUnitary.run({ target: cx01 }, ctxOf(c)) as any).equal).toBe(true);
+    expect((checkUnitary.run({ target: cx10 }, ctxOf(c)) as any).equal).toBe(false);
   });
   it('refuses more than 4 qubits', () => {
     const r = checkUnitary.run({ target: Z }, ctxOf(emptyCircuit(5, 3))) as any;
@@ -129,6 +149,21 @@ describe('check_state', () => {
     expect(zero.equal).toBe(false);
     expect(zero.fidelity).toBeCloseTo(0.5, 9);
   });
+  it('refuses a trailing reset naming its step', () => {
+    const c = emptyCircuit(1, 4);
+    c.steps[0].ops.push(op('X', [0]));
+    c.steps[1].ops.push(op('RESET', [0]));
+    const r = checkState.run({ target: [[0, 0], [1, 0]] }, ctxOf(c)) as any;
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/reset at step 2\b/);
+    const late = emptyCircuit(1, 4);
+    late.steps[0].ops.push(op('X', [0]));
+    late.steps[1].ops.push(op('MEASURE', [0]));
+    late.steps[2].ops.push(op('RESET', [0]));
+    const u = checkUnitary.run({ target: [[[0, 0], [1, 0]], [[1, 0], [0, 0]]] }, ctxOf(late)) as any;
+    expect(u.ok).toBe(false);
+    expect(u.reason).toMatch(/reset at step 3\b/);
+  });
   it('refuses a target whose norm is off by more than the tolerance', () => {
     const r = checkState.run({ target: [[1, 0], [1, 0]] }, ctxOf(oneGate('H'))) as any;
     expect(r.ok).toBe(false);
@@ -164,6 +199,7 @@ describe('helpers', () => {
     expect((parseTarget([[1, 0], [Infinity, 0]], 2, 'vector') as any).ok).toBe(false);
     expect((parseTarget([[1, 0], [true, 0]], 2, 'vector') as any).ok).toBe(false);
     expect((parseTarget('x', 2, 'vector') as any).ok).toBe(false);
+    expect((parseTarget(null, 2, 'vector') as any).reason).toMatch(/got null/);
     expect((parseTarget([[[1, 0]], [[0, 0]]], 2, 'matrix') as any).ok).toBe(false);
     expect(parseTarget([['pi/4', '-1/2']], 1, 'vector')).toEqual(new Float64Array([Math.PI / 4, -0.5]));
   });

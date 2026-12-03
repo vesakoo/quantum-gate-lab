@@ -14,7 +14,7 @@ export function prefix(c: Circuit, k: number): Circuit {
 }
 
 /** Rounds to 12 significant digits and turns -0 into 0. */
-const round = (x: number): number => Number(x.toPrecision(12)) + 0;
+export const round = (x: number): number => Number(x.toPrecision(12)) + 0;
 
 /** Interleaved re/im numbers as [re, im] pairs. */
 export function toPairs(data: ArrayLike<number>): [number, number][] {
