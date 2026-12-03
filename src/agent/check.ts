@@ -1,58 +1,44 @@
 import type { Circuit } from '../model/circuit';
 import { circuitMatrices, MAX_MATRIX_QUBITS } from '../model/matrices';
 import { parseAngle } from '../sim/angle';
-import { GATE_INFO } from '../sim/gates';
 import { simulate } from '../sim/simulate';
-import { prefix, round } from './inspect';
+import { prefix, round, unitarySteps } from './inspect';
 import { fail, stepCount, type AgentTool, type ToolResult } from './types';
 
 const DEFAULT_TOLERANCE = 1e-6;
 const MAX_TOLERANCE = 1e-3;
 
-type UnitaryPart = { circuit: Circuit; compared: { from: 1; to: number } };
+type UnitaryPart = { circuit: Circuit; compared: { from: 1; to: number } | null };
 
 const isFail = (v: unknown): v is ToolResult =>
   typeof v === 'object' && v !== null && !(v instanceof Float64Array) && (v as { ok?: unknown }).ok === false;
 
 /**
- * The unitary part of the circuit: every step before the first one with a MEASURE or RESET.
- * Refuses (naming 1-based steps) when a unitary gate shares that step or comes later, and when a
- * compared gate has an angle that does not parse (the simulator would silently treat it as I).
+ * The unitary part of the circuit: every step before the first one with a MEASURE or RESET
+ * (see unitarySteps for the refusals); in addition any reset is refused, since it changes the state.
+ * `compared` is null when the part has no gate (it is the identity).
  */
 export function unitaryPart(c: Circuit): UnitaryPart | ToolResult {
-  const isMR = (g: string) => g === 'MEASURE' || g === 'RESET';
-  const m = c.steps.findIndex((s) => s.ops.some((o) => isMR(o.gate)));
-  const end = m < 0 ? c.steps.length : m;
-  if (m >= 0) {
-    const kind = c.steps[m].ops.some((o) => o.gate === 'MEASURE') ? 'measure' : 'reset';
-    for (let s = m; s < c.steps.length; s++) {
-      if (c.steps[s].ops.some((o) => GATE_INFO[o.gate].kind === 'unitary')) {
-        return fail(
-          `the first ${kind} is at step ${m + 1} and step ${s + 1} has a gate ` +
-            `${s === m ? 'in the same step' : 'after it'} (mid-circuit measurement/reset): there is no single ` +
-            'unitary or pure state to compare; move measures/resets to the end of the circuit',
-        );
-      }
-    }
-    for (let s = m; s < c.steps.length; s++) {
-      if (c.steps[s].ops.some((o) => o.gate === 'RESET')) {
-        return fail(
-          `reset at step ${s + 1}: a reset changes the state, so the result cannot be compared with a unitary ` +
-            'or pure state; only measures may come after the compared steps',
-        );
-      }
+  const u = unitarySteps(c);
+  if ('ok' in u) return u;
+  for (let s = u.end; s < c.steps.length; s++) {
+    if (c.steps[s].ops.some((o) => o.gate === 'RESET')) {
+      return fail(
+        `reset at step ${s + 1}: a reset changes the state, so the result cannot be compared with a unitary ` +
+          'or pure state; only measures may come after the compared steps',
+      );
     }
   }
-  for (let s = 0; s < end; s++) {
-    for (const o of c.steps[s].ops) {
-      if (GATE_INFO[o.gate].kind === 'unitary' && o.params.some((p) => parseAngle(p) === null)) {
-        return fail(`step ${s + 1}: ${o.gate} on q[${o.wires.join('], q[')}] has an angle that does not parse; fix it first`);
-      }
-    }
-  }
-  const circuit = prefix(c, end);
-  return { circuit, compared: { from: 1, to: stepCount(circuit) } };
+  const circuit = prefix(c, u.end);
+  const to = stepCount(circuit);
+  return { circuit, compared: to > 0 ? { from: 1, to } : null };
 }
+
+/** `compared`, plus a note when the compared part is empty. */
+const comparedFields = (p: UnitaryPart) =>
+  p.compared
+    ? { compared: p.compared }
+    : { compared: null, note: 'no gate comes before the first measure/reset, so the compared part is the identity' };
 
 function readPart(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
@@ -145,7 +131,7 @@ const PAIR_SCHEMA = {
   description: '[re, im]',
 };
 const MEASURE_NOTE =
-  'Compares the unitary part: the steps before the first measure/reset (reported as compared, 1-based); ' +
+  'Compares the unitary part: the steps before the first measure/reset (reported as compared, 1-based; null with a note when no gate comes before it); ' +
   'a gate in or after the first measure/reset step is refused, and so is any reset (it changes the state); ' +
   'trailing measures are fine. ';
 
@@ -206,7 +192,7 @@ export const checkUnitary: AgentTool = {
       maxDeviation: round(dev),
       tolerance: tol,
       numQubits: c.numQubits,
-      compared: part.compared,
+      ...comparedFields(part),
     };
   },
 };
@@ -270,7 +256,7 @@ export const checkState: AgentTool = {
       maxDeviation: round(dev),
       tolerance: tol,
       numQubits: c.numQubits,
-      compared: part.compared,
+      ...comparedFields(part),
     };
   },
 };

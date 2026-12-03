@@ -94,6 +94,41 @@ describe('get_unitary', () => {
   });
 });
 
+describe('get_unitary refusals', () => {
+  it('refuses a gate at or after the first measure, naming the steps', () => {
+    const c = emptyCircuit(1, 4);
+    c.steps[0].ops.push({ id: 'x', gate: 'X', wires: [0], params: [] });
+    c.steps[1].ops.push({ id: 'm', gate: 'MEASURE', wires: [0], params: [] });
+    c.steps[2].ops.push({ id: 'x2', gate: 'X', wires: [0], params: [] });
+    const r = getUnitary.run({}, ctxOf(c)) as any;
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/step 2\b/);
+    expect(r.reason).toMatch(/step 3\b/);
+    const r2 = getUnitary.run({ step: 2 }, ctxOf(c)) as any;
+    expect(r2.ok).toBe(true);
+    expect(r2.stoppedAt).toEqual({ step: 2, kind: 'measure' });
+  });
+  it('refuses a gate whose angle does not parse', () => {
+    const c = emptyCircuit(1, 3);
+    c.steps[0].ops.push({ id: 'r', gate: 'RX', wires: [0], params: ['pi/'] });
+    const r = getUnitary.run({}, ctxOf(c)) as any;
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/step 1\b/);
+    expect(r.reason).toMatch(/RX/);
+    expect(getUnitary.description).toMatch(/check_unitary/);
+  });
+});
+
+describe('get_state warnings', () => {
+  it('lists ops skipped because an angle does not parse', () => {
+    const c = emptyCircuit(1, 3);
+    c.steps[1].ops.push({ id: 'r', gate: 'RX', wires: [0], params: ['pi/'] });
+    const r = getState.run({}, ctxOf(c)) as any;
+    expect(r.warnings).toEqual([{ step: 2, opId: 'r', gate: 'RX', param: 'pi/' }]);
+    expect((getState.run({}, ctxOf(bell())) as any).warnings).toEqual([]);
+  });
+});
+
 describe('helpers', () => {
   it('prefix keeps the first k steps', () => {
     const p = prefix(bell(), 1);

@@ -107,7 +107,8 @@ describe('check_unitary', () => {
   it('compares an empty circuit with the identity', () => {
     const r = checkUnitary.run({ target: [[[1, 0], [0, 0]], [[0, 0], [1, 0]]] }, ctxOf(emptyCircuit(1, 3))) as any;
     expect(r.equal).toBe(true);
-    expect(r.compared).toEqual({ from: 1, to: 0 });
+    expect(r.compared).toBeNull();
+    expect(r.note).toMatch(/identity/);
   });
   it('refuses a mid-circuit measure naming its step', () => {
     const c = emptyCircuit(1, 4);
@@ -189,7 +190,7 @@ describe('helpers', () => {
     const sameStep = emptyCircuit(2, 3);
     sameStep.steps[0].ops.push(op('MEASURE', [0]), op('X', [1]));
     expect((unitaryPart(sameStep) as any).ok).toBe(false);
-    expect((unitaryPart(same) as any).compared).toEqual({ from: 1, to: 0 });
+    expect((unitaryPart(same) as any).compared).toBeNull();
   });
   it('parseTarget checks shape and entries', () => {
     expect(parseTarget([[1, 0], [0, 0]], 2, 'vector')).toEqual(new Float64Array([1, 0, 0, 0]));

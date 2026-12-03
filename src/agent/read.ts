@@ -56,6 +56,7 @@ export const describeSimulator: AgentTool = {
         'Qubits are 0-based: q[0] is the top wire and the most significant bit in basis labels and state indices.',
         'For multi-qubit gates wires[0] is the most significant bit of the gate matrix (the H / control end of B).',
         'Controls in a step apply to all unitary ops in that step; controls cannot share a step with measure, reset or barrier.',
+        'There is no CX/CNOT/CZ gate id: a controlled gate is the gate plus a control (on1/on0) on another wire in the same step; the controls apply to every unitary op in that step.',
         'Angles are strings such as "pi/2" or "0.5"; measure is modelled as dephasing (no random collapse).',
       ],
     };

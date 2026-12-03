@@ -104,8 +104,8 @@ Read (all `readOnlyHint: true`):
 |------|-------|---------|
 | `describe_simulator` | none | conventions above, gate catalogue from `GATE_INFO` (id, label, arity, parameter names, kind), angle syntax, limits (10 qubits, 500 steps, matrices ≤ 4 qubits) |
 | `get_circuit` | none | `numQubits`, `initial`, and the non-empty steps as `{step (1-based), ops:[{id, gate, wires, params}], controls:[{wire, kind}]}`; warnings for unparsable angles |
-| `get_state` | optional `threshold` | backend, purity, per-qubit P(1) and Bloch vector, probabilities and (if pure) amplitudes as ket terms above threshold (default 1e-9), capped at 64 terms with a "truncated" flag |
-| `get_unitary` | none | the product matrix U as rows of `[re, im]` (≤ 4 qubits), plus where the unitary part stops (first measure/reset) and whether invalid angles were skipped; a clear refusal over 4 qubits |
+| `get_state` | optional `threshold` | backend, purity, per-qubit P(1) and Bloch vector, probabilities and (if pure) amplitudes as ket terms above threshold (default 1e-9), capped at 64 terms with a "truncated" flag, and `warnings` for gates skipped because an angle does not parse (1-based step, opId, gate, param) |
+| `get_unitary` | none | the product matrix U as rows of `[re, im]` (≤ 4 qubits), plus where the unitary part stops (first measure/reset); refuses a gate in or after that step (naming it), a gate whose angle does not parse, and > 4 qubits; verifying against a target is `check_unitary`'s job |
 | `check_unitary` | `target`: 2ⁿ×2ⁿ matrix of `[re, im]`, optional `tolerance` | `equal` (up to global phase), the global phase found, max element deviation, and the step range compared; refuses if sizes differ or > 4 qubits |
 | `check_state` | `target`: 2ⁿ vector of `[re, im]`, optional `tolerance` | `equal` up to global phase, fidelity \|⟨target\|ψ⟩\|², global phase, and the step range compared |
 
@@ -123,7 +123,9 @@ exact, checkable facts in the learner's own notation. There is no "explain" tool
 
 **Circuits with measure/reset (builder-check answer, Claude's call).** Both check tools and
 `get_unitary` compare the **unitary part**: everything before the first step with a measure or reset
-(`circuitMatrices().stoppedAt`); the result always says which steps were compared. If any unitary op
+(shared helper `unitarySteps` in `inspect.ts`); the check tools always say which steps were compared
+(`compared: null` with a short `note` when no gate comes before the cut, i.e. the identity). Gates in
+the compared part whose angle does not parse are refused too. If any unitary op
 comes *after* that first measure/reset (a mid-circuit measurement), they refuse and name the step,
 so nothing is silently ignored. Trailing measures (the usual textbook ending, incl. the Hadamard test's
 ancilla measure) are therefore fine: `check_state` compares the pure state just before them, and the

@@ -25,6 +25,7 @@ describe('describe_simulator', () => {
     expect(conv).toContain('1-based');
     expect(conv).toContain('q[0]');
     expect(conv).toContain('most significant');
+    expect(conv).toMatch(/no CX\/CNOT\/CZ gate id/);
   });
 });
 
