@@ -56,6 +56,18 @@ describe('registerAgentTools', () => {
     expect(warn.mock.calls[0][0]).toBe('WebMCP tool registration failed:');
   });
 
+  it('does not warn when its own cleanup aborted a pending registration (StrictMode remount)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    install({
+      registerTool: (_d: unknown, o: { signal: AbortSignal }) =>
+        new Promise((_, reject) => o.signal.addEventListener('abort', () => reject(o.signal.reason))),
+    });
+    const cleanup = registerAgentTools(ctx);
+    cleanup();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('survives a synchronous throw', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     install({ registerTool: () => { throw new Error('sync'); } });

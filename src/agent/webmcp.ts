@@ -40,7 +40,8 @@ export function registerAgentTools(ctx: AgentContext, tools: readonly AgentTool[
   if (!mc) return () => controller.abort();
   let warned = false;
   const warn = (err: unknown) => {
-    if (warned) return;
+    // our own cleanup aborted it (e.g. React StrictMode remount in dev): not a failure
+    if (warned || controller.signal.aborted) return;
     warned = true;
     console.warn('WebMCP tool registration failed:', err);
   };
