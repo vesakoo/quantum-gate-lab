@@ -106,3 +106,12 @@ describe('edit', () => {
     expect(normalizeSteps(emptyCircuit(4, 20)).steps.length).toBe(12);
   });
 });
+
+describe('placeGateOn', () => {
+  it('keeps the given wire order and rejects occupied wires', async () => {
+    const { placeGateOn } = await import('../../src/model/edit');
+    const c = placeGateOn(emptyCircuit(3), 'SWAP', 1, [2, 0]);
+    expect(c.steps[1].ops[0].wires).toEqual([2, 0]);
+    expect(placeGateOn(c, 'X', 1, [0])).toBe(c);
+  });
+});

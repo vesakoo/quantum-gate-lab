@@ -5,7 +5,7 @@ export const MIN_STEPS = 12;
 export const MAX_QUBITS = 10;
 
 let counter = 0;
-function newId(): string {
+export function newId(): string {
   counter += 1;
   const rnd =
     typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -79,6 +79,15 @@ export function placeGate(c: Circuit, gate: GateId, step: number, wire: number, 
   const s = c.steps[step] ?? { ops: [], controls: [] };
   if (!fits(c, s, gate, wires)) return c;
   const op: Op = { id: newId(), gate, wires, params: params ? params.slice() : defaultParams(gate) };
+  return withStep(c, step, { ...s, ops: [...s.ops, op] });
+}
+
+/** Like `placeGate` but with explicit wires (their order is kept). Returns `c` when rejected. */
+export function placeGateOn(c: Circuit, gate: GateId, step: number, wires: number[], params?: string[]): Circuit {
+  if (!Number.isInteger(step) || step < 0) return c;
+  const s = c.steps[step] ?? { ops: [], controls: [] };
+  if (!fits(c, s, gate, wires)) return c;
+  const op: Op = { id: newId(), gate, wires: wires.slice(), params: params ? params.slice() : defaultParams(gate) };
   return withStep(c, step, { ...s, ops: [...s.ops, op] });
 }
 
