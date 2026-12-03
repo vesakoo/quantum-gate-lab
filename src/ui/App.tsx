@@ -23,6 +23,7 @@ import OperatorView from './OperatorView';
 import MatrixProductView from './MatrixProductView';
 import Palette from './Palette';
 import ProbabilityChart from './ProbabilityChart';
+import { useAgentTools } from './useAgentTools';
 import { useCircuit } from './useCircuit';
 import { useSimulation } from './useSimulation';
 import './styles.css';
@@ -37,6 +38,7 @@ function locateOp(c: Circuit, id: string): { si: number; op: Op } | null {
 
 export default function App() {
   const { circuit, dispatch, replace, loadError } = useCircuit();
+  useAgentTools(circuit, replace);
   const { result: sim, computing } = useSimulation(circuit);
   // the worker result may lag a structural edit; never pair it with the new circuit's labels
   const simFresh = sim !== null && sim.numQubits === circuit.numQubits;
